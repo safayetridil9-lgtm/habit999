@@ -1,0 +1,90 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      
+      - name: Setup Java
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'adopt'
+          java-version: '17'
+      
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+      
+      - name: Prebuild Android
+        run: npx expo prebuild --platform android --clean
+      
+      - name: Build APK
+        run: cd android && ./gradlew assembleDebug
+      
+      - name: Upload APK
+        uses: actions/upload-artifact@v3
+        with:
+          name: app-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Download APK
+        uses: actions/download-artifact@v3
+        with:
+          name: app-debug
+
+      - name: Create Release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: v1.0-${{ github.run_number }}
+          release_name: Habit Tracker v1.0-${{ github.run_number }}
+          body: |
+            ## Habit Tracker APK Release
+            
+            ### Download
+            - [app-debug.apk](app-debug.apk)
+            
+            ### Installation
+            1. Download the APK file
+            2. Transfer to your Android device
+            3. Open file manager and tap the APK to install
+            4. If prompted, enable "Unknown sources" in security settings
+            
+            ### Features
+            - ✅ Track daily habits
+            - ✅ Streak system
+            - 📊 Statistics dashboard
+            - 🎨 Customizable colors
+            - 💾 Local data storage
+        draft: false
+        prerelease: false
+
+      - name: Upload Release Asset
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: ./app-debug.apk
+          asset_name: habit-tracker-debug.apk
+          asset_content_type: application/vnd.android.package-archive
